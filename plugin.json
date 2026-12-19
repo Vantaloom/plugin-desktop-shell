@@ -1,0 +1,24 @@
+{
+  "id": "official.desktop-shell",
+  "name": "独立桌面窗口壳",
+  "version": "1.0.0",
+  "publisher": "Vantaloom",
+  "official": true,
+  "defaultEnabled": true,
+  "wakeOnBoot": true,
+  "category": "panel",
+  "summary": "无边框桌面窗口壳，支持主进程未启动时独立冷启动并反向唤醒完整内核与常驻插件",
+  "description": "提供原生无边框桌面应用窗口体验，并在便携根目录自动生成独立桌面启动入口：即使 Vantaloom 主守护进程尚未运行，直接双击桌面壳也可自动反向拉起内核及所有常驻插件（如系统托盘、多机互联），就绪后无缝打开工作台。",
+  "hue": 232,
+  "hasSettings": true,
+  "routes": [
+    "/official.desktop-shell/"
+  ],
+  "provides": [
+    "official.desktop-shell"
+  ],
+  "permissions": ["process", "filesystem"],
+  "frontend": {
+    "entry": "web/index.mjs"
+  }
+}
