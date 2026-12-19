@@ -13,13 +13,34 @@ import {
   settingsPagesList,
 } from "@vantaloom/plugin-sdk";
 
+function renderRowLabel(title, subtitle) {
+  return React.createElement(
+    SettingsRowLabel,
+    null,
+    React.createElement(
+      "div",
+      { className: "flex flex-col gap-0.5" },
+      React.createElement("span", { className: "text-label font-medium text-foreground" }, title),
+      subtitle
+        ? React.createElement("span", { className: "text-caption text-muted-foreground break-all" }, subtitle)
+        : null
+    )
+  );
+}
+
 function DesktopShellSettingsPage({ endpoint }) {
   const [state, setState] = React.useState({ loading: true, data: null });
 
   const reload = React.useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true }));
     try {
-      const res = await fetch(`${endpoint}/official.desktop-shell/api/status`);
+      const res = await fetch(`${endpoint}/official.desktop-shell/api/status`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        setState({ loading: false, data: null });
+        return;
+      }
       const json = await res.json();
       setState({ loading: false, data: json });
     } catch {
@@ -35,6 +56,7 @@ function DesktopShellSettingsPage({ endpoint }) {
     try {
       const res = await fetch(`${endpoint}/official.desktop-shell/api/launch`, {
         method: "POST",
+        credentials: "include",
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
@@ -51,6 +73,7 @@ function DesktopShellSettingsPage({ endpoint }) {
     try {
       const res = await fetch(`${endpoint}/official.desktop-shell/api/create-launcher`, {
         method: "POST",
+        credentials: "include",
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
@@ -66,21 +89,17 @@ function DesktopShellSettingsPage({ endpoint }) {
 
   return React.createElement(
     "div",
-    { className: "space-y-4" },
+    { className: "flex flex-col gap-5" },
     React.createElement(
       SettingsCard,
-      {
-        title: "独立桌面窗口壳与冷启动反向唤醒",
-        description:
-          "主守护进程未启动时，直接运行便携目录内的桌面壳启动器即可自动拉起内核与全部常驻插件，并在就绪后弹出无边框应用窗口。",
-      },
+      { title: "独立桌面窗口壳与冷启动反向唤醒" },
       React.createElement(
         SettingsRow,
-        null,
-        React.createElement(SettingsRowLabel, {
-          title: "当前窗口宿主引擎",
-          description: state.data?.engineBinary || "自动选用系统内置无边框应用容器，零额外数百兆运行时体积",
-        }),
+        { className: "min-h-12 py-2.5" },
+        renderRowLabel(
+          "当前窗口宿主引擎",
+          state.data?.engineBinary || "自动选用系统内置无边框应用容器，零额外数百兆运行时体积"
+        ),
         state.loading
           ? React.createElement(Spinner, { className: "size-4" })
           : React.createElement(
@@ -91,14 +110,14 @@ function DesktopShellSettingsPage({ endpoint }) {
       ),
       React.createElement(
         SettingsRow,
-        null,
-        React.createElement(SettingsRowLabel, {
-          title: "便携桌面冷启动入口",
-          description: state.data?.launcherPath || "随便携根目录移动自动保持相对路径有效",
-        }),
+        { className: "min-h-12 py-2.5" },
+        renderRowLabel(
+          "便携桌面冷启动入口",
+          state.data?.launcherPath || "主进程未启动时双击即可自动反向唤醒内核与全部常驻插件"
+        ),
         React.createElement(
           "div",
-          { className: "flex items-center gap-2" },
+          { className: "flex shrink-0 items-center gap-2" },
           React.createElement(
             Button,
             { size: "sm", variant: "outline", onClick: () => void regenerateLauncher() },
@@ -116,13 +135,21 @@ function DesktopShellSettingsPage({ endpoint }) {
 }
 
 export function apply(ctx, rt) {
+  const baseEndpoint = (
+    rt?.endpoint ||
+    ctx.backend?.getConnectionSnapshot?.()?.endpoint ||
+    window.location.origin
+  ).replace(/\/+$/, "");
+
   ctx.ui.contribute(settingsPagesList(SETTINGS_DIALOG_IDS.extensions), {
-    id: "official-desktop-shell",
+    id: rt?.settingsPageId || "market-plugin:official.desktop-shell",
     group: "extensions",
     order: 63,
     label: "独立桌面窗口壳",
     description: "无边框原生窗口与主进程冷启动反向唤醒",
     mode: "scroll",
-    render: () => React.createElement(DesktopShellSettingsPage, { endpoint: rt.endpoint }),
+    render: () => React.createElement(DesktopShellSettingsPage, { endpoint: baseEndpoint }),
   });
 }
+
+export default { id: "market:official.desktop-shell", apply };
