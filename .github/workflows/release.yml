@@ -150,7 +150,7 @@ jobs:
             mv "$d"/* "$RUNNER_TEMP/plugin/$plat/bin/$plat/"
           done
           rm -rf "$RUNNER_TEMP/plugin/bin"
-          (cd ../../Vantaloom-ui/sdk/go/tools/vtlx-pack && GOWORK=off CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/plugin/pack" .)
+          (cd ../../Vantaloom-ui/tools/vtlx-pack && GOWORK=off CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/plugin/pack" .)
           ls -la "$RUNNER_TEMP/plugin"/*/bin/*
       - name: Sign and verify each platform
         env:
