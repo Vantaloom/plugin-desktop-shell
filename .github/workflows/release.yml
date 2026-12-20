@@ -136,9 +136,15 @@ jobs:
           set -euo pipefail
           for d in "$RUNNER_TEMP/plugin/bin"/bin-*; do
             plat="${d##*/bin-}"
-            mv "$d" "$RUNNER_TEMP/plugin/bin/$plat"
+            mkdir -p "$RUNNER_TEMP/plugin/$plat/bin"
+            cp plugin.json "$RUNNER_TEMP/plugin/$plat/plugin.json"
+            if [ -d web ]; then
+              cp -R web "$RUNNER_TEMP/plugin/$plat/web"
+            fi
+            mv "$d"/* "$RUNNER_TEMP/plugin/$plat/bin/"
           done
-          ls -la "$RUNNER_TEMP/plugin/bin"/*
+          rm -rf "$RUNNER_TEMP/plugin/bin"
+          ls -la "$RUNNER_TEMP/plugin"/*/bin
       - name: Sign and verify each platform
         env:
           VTLX_SIGNING_PRIVATE_KEY: ${{ secrets.VTLX_SIGNING_PRIVATE_KEY }}
