@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Vantaloom</title>
+    <script>
+      (function () {
+        var theme = "";
+        try { theme = localStorage.getItem("vtl:shell-theme") || ""; } catch (_) {}
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <style>
+      :root {
+        --app-bg: #fcfcfc;
+        --bg: #ffffff;
+        --fg: #18181b;
+        --muted: #f4f4f5;
+        --muted-fg: #71717a;
+        --accent: #f4f4f5;
+        --border: #e4e4e7;
+        --primary: #18181b;
+        --primary-fg: #fafafa;
+        --destructive: #dc2626;
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        --app-bg: #0a0a0a;
+        --bg: #0a0a0a;
+        --fg: #fafafa;
+        --muted: #27272a;
+        --muted-fg: #a1a1aa;
+        --accent: #27272a;
+        --border: rgba(255, 255, 255, 0.1);
+        --primary: #fafafa;
+        --primary-fg: #18181b;
+        --destructive: #ef4444;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; }
+      body {
+        font-family: "Microsoft YaHei", "PingFang SC", ui-sans-serif, system-ui, sans-serif;
+        font-size: 13px;
+        color: var(--fg);
+        background: var(--app-bg);
+        -webkit-user-select: none;
+        user-select: none;
+        overflow: hidden;
+      }
+      button { font: inherit; }
+
+      #bootui { display: flex; flex-direction: column; height: 100%; }
+      #bootui.hidden { display: none; }
+
+      #appwrap { display: none; }
+      #appwrap.show { display: block; }
+      #appframe {
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        border: 0; display: block; background: var(--app-bg);
+      }
+
+      /* 8-edge transparent frameless resize strips owned by the Wails asset document */
+      .rs { position: fixed; z-index: 60; }
+      .rs-t  { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+      .rs-b  { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+      .rs-l  { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+      .rs-r  { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+      .rs-tl { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+      .rs-br { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+      .rs-tr { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+      .rs-bl { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+
+      .titlebar {
+        height: 38px; flex-shrink: 0;
+        display: flex; align-items: center; padding: 0 4px;
+        background: var(--app-bg);
+        --wails-draggable: drag;
+      }
+      .titlebar-spacer { flex: 1; height: 100%; --wails-draggable: drag; }
+      .titlebar-group { display: flex; align-items: center; --wails-draggable: no-drag; }
+      .tb-btn {
+        width: 36px; height: 30px; padding: 0;
+        display: flex; align-items: center; justify-content: center;
+        border: 0; border-radius: 6px;
+        background: none; color: var(--muted-fg); cursor: pointer;
+        --wails-draggable: no-drag;
+      }
+      .tb-btn:hover { background: var(--accent); color: var(--fg); }
+      .tb-btn.close:hover { background: #e81123; color: #fff; }
+      .tb-btn svg { width: 15px; height: 15px; }
+
+      .stage {
+        flex: 1; min-height: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 12px; padding: 0 24px 38px;
+      }
+      .spinner {
+        width: 24px; height: 24px; border-radius: 999px;
+        border: 2px solid var(--border); border-top-color: var(--fg);
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .status { font-size: 14px; font-weight: 500; text-align: center; }
+      .error {
+        display: none; width: min(440px, 100%);
+        padding: 10px 12px; border-radius: 8px;
+        border: 1px solid rgba(220, 38, 38, 0.35);
+        background: rgba(220, 38, 38, 0.08);
+        color: var(--destructive);
+        font-size: 12px; line-height: 1.6; word-break: break-word;
+        -webkit-user-select: text; user-select: text;
+      }
+      .error.show { display: block; }
+      .actions { display: none; gap: 8px; }
+      .actions.show { display: flex; }
+      .btn {
+        height: 32px; padding: 0 12px;
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 7px; border: 1px solid var(--border);
+        background: var(--bg); color: var(--fg);
+        font-size: 13px; font-weight: 500; cursor: pointer;
+      }
+      .btn:hover { background: var(--accent); }
+      .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    </style>
+  </head>
+  <body>
+    <div id="bootui">
+      <div class="titlebar" id="titlebar">
+        <div class="titlebar-spacer"></div>
+        <div class="titlebar-group">
+          <button class="tb-btn" id="tbMin" title="最小化" aria-label="最小化">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h10"/></svg>
+          </button>
+          <button class="tb-btn" id="tbMax" title="最大化" aria-label="最大化">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="10" height="10" rx="1.5"/></svg>
+          </button>
+          <button class="tb-btn close" id="tbClose" title="关闭" aria-label="关闭">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="spinner" id="spinner"></div>
+        <div class="status" id="status">正在启动 Vantaloom…</div>
+        <div class="error" id="error"></div>
+        <div class="actions" id="actions">
+          <button class="btn primary" id="retry">重试</button>
+          <button class="btn" id="openBrowser">在浏览器中打开</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="appwrap">
+      <iframe id="appframe" allow="clipboard-read; clipboard-write; microphone; camera"></iframe>
+      <div class="rs rs-t"  data-edge="t"></div>
+      <div class="rs rs-b"  data-edge="b"></div>
+      <div class="rs rs-l"  data-edge="l"></div>
+      <div class="rs rs-r"  data-edge="r"></div>
+      <div class="rs rs-tl" data-edge="tl"></div>
+      <div class="rs rs-br" data-edge="br"></div>
+      <div class="rs rs-tr" data-edge="tr"></div>
+      <div class="rs rs-bl" data-edge="bl"></div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      let targetURL = "";
+
+      function applyTheme(theme) {
+        if (theme !== "light" && theme !== "dark") return;
+        document.documentElement.dataset.theme = theme;
+        try { localStorage.setItem("vtl:shell-theme", theme); } catch (_) {}
+        try { window.go?.main?.DesktopApp?.SetTheme?.(theme); } catch (_) {}
+      }
+
+      function waitForWails(timeoutMs = 8000) {
+        return new Promise((resolve, reject) => {
+          const start = Date.now();
+          (function poll() {
+            if (window.runtime && window.go?.main?.DesktopApp) return resolve();
+            if (Date.now() - start > timeoutMs) return reject(new Error("桌面运行环境未就绪"));
+            setTimeout(poll, 50);
+          })();
+        });
+      }
+
+      function initTitleBar() {
+        $("tbMin").addEventListener("click", () => window.runtime?.WindowMinimise?.());
+        $("tbMax").addEventListener("click", () => window.runtime?.WindowToggleMaximise?.());
+        $("tbClose").addEventListener("click", () => window.runtime?.Quit?.());
+        $("titlebar").addEventListener("dblclick", (e) => {
+          if (!e.target.closest(".tb-btn")) window.runtime?.WindowToggleMaximise?.();
+        });
+      }
+
+      function initResizeStrips() {
+        const edgeMap = { t: "n", b: "s", l: "w", r: "e", tl: "nw", tr: "ne", bl: "sw", br: "se" };
+        document.querySelectorAll(".rs").forEach((el) => {
+          el.addEventListener("mousedown", (e) => {
+            if (e.button !== 0) return;
+            const edge = el.dataset.edge;
+            if (typeof window.WailsInvoke === "function" && edgeMap[edge]) {
+              window.WailsInvoke("resize:" + edgeMap[edge]);
+            }
+          });
+        });
+      }
+
+      function enterApp(url) {
+        $("bootui").classList.add("hidden");
+        $("appwrap").classList.add("show");
+        const frame = $("appframe");
+        frame.addEventListener("load", () => { try { frame.contentWindow.focus(); } catch (_) {} }, { once: true });
+        frame.src = url;
+      }
+
+      window.addEventListener("message", (e) => {
+        if (!e.origin.startsWith("http://127.0.0.1:") && !e.origin.startsWith("http://localhost:")) return;
+        const type = e.data && e.data.type;
+        if (type === "vtl:drag" && typeof window.WailsInvoke === "function") {
+          window.WailsInvoke("drag");
+        } else if (type === "vtl:theme") {
+          applyTheme(e.data.theme);
+        }
+      });
+
+      function showError(msg) {
+        $("spinner").style.display = "none";
+        $("status").textContent = "启动失败";
+        $("error").textContent = msg;
+        $("error").classList.add("show");
+        $("actions").classList.add("show");
+      }
+
+      let ready = false;
+      async function boot() {
+        $("spinner").style.display = "";
+        $("error").classList.remove("show");
+        $("actions").classList.remove("show");
+        $("status").textContent = "正在连接 Vantaloom 内核…";
+        try {
+          await waitForWails();
+          if (!ready) {
+            initTitleBar();
+            initResizeStrips();
+            window.runtime?.EventsOn?.("vantaloom:boot", (p) => {
+              if (p?.message) $("status").textContent = p.message;
+            });
+            ready = true;
+          }
+          applyTheme(document.documentElement.dataset.theme || "dark");
+          targetURL = await window.go.main.DesktopApp.Bootstrap();
+          enterApp(targetURL);
+        } catch (err) {
+          showError(err?.message || String(err));
+        }
+      }
+
+      $("retry").addEventListener("click", boot);
+      $("openBrowser").addEventListener("click", () => {
+        let u = targetURL;
+        try {
+          if (u) {
+            const parsed = new URL(u);
+            ["vtlshell", "vtlport", "vtltoken"].forEach((k) => parsed.searchParams.delete(k));
+            u = parsed.toString();
+          }
+        } catch (_) {}
+        window.go?.main?.DesktopApp?.OpenInBrowser?.(u || "");
+      });
+
+      window.addEventListener("DOMContentLoaded", boot);
+    </script>
+  </body>
+</html>
