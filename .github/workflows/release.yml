@@ -10,9 +10,61 @@ permissions:
 concurrency: release-${{ github.ref }}
 
 jobs:
-  release:
+  build:
     if: github.event.repository.visibility == 'public' && github.repository_owner == 'Vantaloom'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-amd64
+            os: windows-latest
+            goos: windows
+            goarch: amd64
+            cgo: "0"
+            tags: "desktop,production"
+            ldflags: "-s -w -H windowsgui"
+            ext: ".exe"
+          - platform: windows-arm64
+            os: windows-latest
+            goos: windows
+            goarch: arm64
+            cgo: "0"
+            tags: "desktop,production"
+            ldflags: "-s -w -H windowsgui"
+            ext: ".exe"
+          - platform: darwin-amd64
+            os: macos-latest
+            goos: darwin
+            goarch: amd64
+            cgo: "1"
+            tags: "desktop,production"
+            ldflags: "-s -w"
+            ext: ""
+          - platform: darwin-arm64
+            os: macos-latest
+            goos: darwin
+            goarch: arm64
+            cgo: "1"
+            tags: "desktop,production"
+            ldflags: "-s -w"
+            ext: ""
+          - platform: linux-amd64
+            os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            cgo: "1"
+            tags: "desktop,production,webkit2_41"
+            ldflags: "-s -w"
+            ext: ""
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+            cgo: "1"
+            tags: "desktop,production,webkit2_41"
+            ldflags: "-s -w"
+            ext: ""
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: vantaloom-official-plugins/${{ github.event.repository.name }}
@@ -31,8 +83,61 @@ jobs:
         with:
           go-version: "1.26.x"
           cache-dependency-path: vantaloom-official-plugins/*/go.sum
-      - name: Test and build this plugin
-        run: python3 ../../Vantaloom-ui/release.py build "$GITHUB_REF_NAME" "$RUNNER_TEMP/plugin"
+      - name: Install Linux GTK / WebKit2GTK headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+      - name: Run unit tests
+        if: matrix.platform == 'windows-amd64'
+        run: go test -v ./...
+      - name: Build Wails v2 native desktop shell binary
+        shell: bash
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin/${{ matrix.platform }}"
+          go build -tags "${{ matrix.tags }}" -ldflags "${{ matrix.ldflags }}" \
+            -o "$RUNNER_TEMP/bin/${{ matrix.platform }}/plugin${{ matrix.ext }}" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.platform }}
+          path: ${{ runner.temp }}/bin/${{ matrix.platform }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event.repository.visibility == 'public' && github.repository_owner == 'Vantaloom'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vantaloom-official-plugins/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: vantaloom-official-plugins/${{ github.event.repository.name }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Vantaloom/Vantaloom-plugins
+          ref: c40f338da412fe7d6631a8dc3f08c789496a5cd5
+          path: Vantaloom-ui
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: ${{ runner.temp }}/plugin/bin
+          merge-multiple: false
+      - name: Flatten platform binaries into release.py layout
+        run: |
+          set -euo pipefail
+          for d in "$RUNNER_TEMP/plugin/bin"/bin-*; do
+            plat="${d##*/bin-}"
+            mv "$d" "$RUNNER_TEMP/plugin/bin/$plat"
+          done
+          ls -la "$RUNNER_TEMP/plugin/bin"/*
       - name: Sign and verify each platform
         env:
           VTLX_SIGNING_PRIVATE_KEY: ${{ secrets.VTLX_SIGNING_PRIVATE_KEY }}

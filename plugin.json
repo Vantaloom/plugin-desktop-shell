@@ -1,14 +1,14 @@
 {
   "id": "official.desktop-shell",
   "name": "独立桌面窗口壳",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "publisher": "Vantaloom",
   "official": true,
   "defaultEnabled": true,
   "wakeOnBoot": true,
   "category": "panel",
-  "summary": "无边框桌面窗口壳，支持主进程未启动时独立冷启动并反向唤醒完整内核与常驻插件",
-  "description": "提供原生无边框桌面应用窗口体验，并在便携根目录自动生成独立桌面启动入口：即使 Vantaloom 主守护进程尚未运行，直接双击桌面壳也可自动反向拉起内核及所有常驻插件（如系统托盘、多机互联），就绪后无缝打开工作台。",
+  "summary": "基于 Wails v2 的原生无边框桌面窗口壳（含八边缩放、原生拖拽、主题同步、多窗口与冷启动反向唤醒，不含系统托盘）",
+  "description": "提供基于 Wails v2 的原生无边框桌面应用窗口，支持标题栏拖拽与 Aero Snap、八边无边框缩放、亮/暗主题首帧同步、单实例唤醒、多窗口（--route）以及主进程未启动时的自动冷启动反向唤醒。系统托盘由独立插件 official.system-tray 提供，本插件不重复创建托盘。",
   "hue": 232,
   "hasSettings": true,
   "routes": [

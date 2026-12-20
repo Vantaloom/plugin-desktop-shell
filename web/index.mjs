@@ -98,7 +98,7 @@ function DesktopShellSettingsPage({ endpoint }) {
         { className: "min-h-12 py-2.5" },
         renderRowLabel(
           "当前窗口宿主引擎",
-          state.data?.engineBinary || "自动选用系统内置无边框应用容器，零额外数百兆运行时体积"
+          state.data?.engineBinary || "基于 Wails v2 的原生无边框窗口（含八边缩放、原生拖拽、主题同步与多窗口，不含系统托盘）"
         ),
         state.loading
           ? React.createElement(Spinner, { className: "size-4" })

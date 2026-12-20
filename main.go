@@ -1,9 +1,9 @@
 // Binary `plugin-desktop-shell` (`official.desktop-shell`) operates in two modes:
-//  1. Standalone Cold-Launch Mode (when `VTL_INTERNAL_TOKEN` is unset or `--open-window`/`--wake-only`/`--standalone-url` is passed):
-//     walks up from its own executable (or `--root`) to portable `<Root>`, probes `/healthz`, reverse-wakes `<Root>/vantaloom start --silent`
-//     (bringing up the Kernel and all `wakeOnBoot` plugins), waits for readiness, and opens a frameless native app window.
+//  1. Standalone Frameless Desktop Mode (when `VTL_INTERNAL_TOKEN` is unset or `--open-window`/`--route`/`--wake-only`/`--standalone-url` is passed):
+//     walks up from its own executable (or `--root`) to portable `<Root>`, reverse-wakes `<Root>/vantaloom start --silent`,
+//     and hosts the v3 workbench inside a native Wails v2 frameless window (no system tray; tray is owned by official.system-tray).
 //  2. Supervised Plugin Mode (under `plugin.Run`): auto-generates the portable desktop launcher in `<Root>` and serves
-//     desktop-shell status & window-open APIs.
+//     desktop-shell status & native window launch APIs.
 package main
 
 import (
@@ -65,7 +65,6 @@ func formatHTTPBaseURL(host string, port int) string {
 }
 
 func resolveLocalWorkbenchURL(rootDir string) string {
-	// 1. Prefer live `kernel/daemon.lock` if present so runtime hot-rebinds or explicit `--addr` flags are honored immediately.
 	if raw, err := os.ReadFile(filepath.Join(rootDir, "kernel", "daemon.lock")); err == nil {
 		var lk struct {
 			ListenAddr string `json:"listenAddr"`
@@ -82,7 +81,6 @@ func resolveLocalWorkbenchURL(rootDir string) string {
 		}
 	}
 
-	// 2. Read canonical `kernel/network.json` (`listenHost` / `listenPort`), supporting legacy `host`/`port` keys if present.
 	host := "127.0.0.1"
 	port := 8790
 	if raw, err := os.ReadFile(filepath.Join(rootDir, "kernel", "network.json")); err == nil {
@@ -129,14 +127,14 @@ func ensureKernelAwake(rootDir string) (url string, woke bool, err error) {
 	}
 	kernelExe := filepath.Join(rootDir, binName)
 	if _, statErr := os.Stat(kernelExe); statErr != nil {
-		return url, false, fmt.Errorf("portable kernel executable not found at %s", kernelExe)
+		return url, false, fmt.Errorf("未在 %s 找到便携内核可执行文件", kernelExe)
 	}
 	cmd := exec.Command(kernelExe, "start", "--silent")
 	cmd.Dir = rootDir
 	cmd.Env = cleanEnvForChild()
 	if out, runErr := cmd.CombinedOutput(); runErr != nil {
 		if !probeKernelHealthy(resolveLocalWorkbenchURL(rootDir)) {
-			return url, false, fmt.Errorf("reverse-wake vantaloom failed: %v (%s)", runErr, strings.TrimSpace(string(out)))
+			return url, false, fmt.Errorf("反向唤醒内核失败: %v (%s)", runErr, strings.TrimSpace(string(out)))
 		}
 	}
 
@@ -148,7 +146,7 @@ func ensureKernelAwake(rootDir string) (url string, woke bool, err error) {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return url, false, fmt.Errorf("timed out waiting for kernel /healthz at %s", url)
+	return url, false, fmt.Errorf("等待内核 %s/healthz 就绪超时", url)
 }
 
 func cleanEnvForChild() []string {
@@ -162,74 +160,26 @@ func cleanEnvForChild() []string {
 	return out
 }
 
-func detectAppModeBrowser() (engineName, exePath string) {
-	switch runtime.GOOS {
-	case "windows":
-		candidates := []struct{ name, path string }{
-			{"Edge WebView App", filepath.Join(os.Getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe")},
-			{"Edge WebView App", filepath.Join(os.Getenv("ProgramFiles"), "Microsoft", "Edge", "Application", "msedge.exe")},
-			{"Chrome App", filepath.Join(os.Getenv("ProgramFiles"), "Google", "Chrome", "Application", "chrome.exe")},
-			{"Chrome App", filepath.Join(os.Getenv("LOCALAPPDATA"), "Google", "Chrome", "Application", "chrome.exe")},
-		}
-		for _, c := range candidates {
-			if st, err := os.Stat(c.path); err == nil && !st.IsDir() {
-				return c.name, c.path
-			}
-		}
-	case "darwin":
-		candidates := []struct{ name, path string }{
-			{"Google Chrome App", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"},
-			{"Microsoft Edge App", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"},
-			{"Brave App", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"},
-		}
-		for _, c := range candidates {
-			if st, err := os.Stat(c.path); err == nil && !st.IsDir() {
-				return c.name, c.path
-			}
-		}
-	default:
-		for _, bin := range []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge"} {
-			if p, err := exec.LookPath(bin); err == nil && p != "" {
-				return bin + " --app", p
-			}
-		}
+func spawnNativeDesktopWindow(selfExe, rootDir, route string) error {
+	args := []string{"--open-window"}
+	if strings.TrimSpace(rootDir) != "" {
+		args = append(args, "--root", rootDir)
 	}
-	return "System Default Browser", ""
-}
-
-func openFramelessWindow(rootDir, url string) (string, error) {
-	profileDir := filepath.Join(rootDir, "runtime", "desktop-shell-profile")
-	_ = os.MkdirAll(profileDir, 0o755)
-
-	engine, bin := detectAppModeBrowser()
-	if bin != "" {
-		cmd := exec.Command(
-			bin,
-			"--app="+url,
-			"--user-data-dir="+profileDir,
-			"--no-first-run",
-			"--no-default-browser-check",
-		)
-		cmd.Env = cleanEnvForChild()
-		if err := cmd.Start(); err == nil {
-			return engine, nil
+	if strings.TrimSpace(route) != "" {
+		validated, err := validateSubWindowRoute(route)
+		if err != nil {
+			return err
 		}
+		args = append(args, "--route", validated)
 	}
-
-	var fallback *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		fallback = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		fallback = exec.Command("open", url)
-	default:
-		fallback = exec.Command("xdg-open", url)
+	cmd := exec.Command(selfExe, args...)
+	cmd.Dir = filepath.Dir(selfExe)
+	cmd.Env = cleanEnvForChild()
+	if err := cmd.Start(); err != nil {
+		return err
 	}
-	fallback.Env = cleanEnvForChild()
-	if err := fallback.Start(); err != nil {
-		return engine, err
-	}
-	return "System Default Browser", nil
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 func writePortableDesktopLauncher(rootDir, selfExe string) (string, error) {
@@ -241,7 +191,6 @@ func writePortableDesktopLauncher(rootDir, selfExe string) (string, error) {
 	if runtime.GOOS == "windows" {
 		launcher := filepath.Join(rootDir, "Vantaloom-Desktop.cmd")
 		winRel := filepath.FromSlash(relExe)
-		// Prune-resilient: try current relative store binary first; if pruned after multiple updates, dynamically pick the newest installed store version.
 		script := "@echo off\r\n" +
 			"setlocal\r\n" +
 			"cd /d \"%~dp0\"\r\n" +
@@ -275,6 +224,7 @@ type standaloneOpts struct {
 	wakeOnly      bool
 	standaloneURL string
 	explicitRoot  string
+	route         string
 }
 
 func parseStandaloneFlags(args []string) standaloneOpts {
@@ -294,6 +244,13 @@ func parseStandaloneFlags(args []string) standaloneOpts {
 		case strings.HasPrefix(arg, "--standalone-url="):
 			o.standalone = true
 			o.standaloneURL = strings.TrimSpace(strings.TrimPrefix(arg, "--standalone-url="))
+		case arg == "--route" && i+1 < len(args):
+			o.standalone = true
+			o.route = strings.TrimSpace(args[i+1])
+			i++
+		case strings.HasPrefix(arg, "--route="):
+			o.standalone = true
+			o.route = strings.TrimSpace(strings.TrimPrefix(arg, "--route="))
 		case arg == "--root" && i+1 < len(args):
 			o.explicitRoot = strings.TrimSpace(args[i+1])
 			i++
@@ -317,16 +274,16 @@ func runStandaloneLaunch(opts standaloneOpts) int {
 		rootDir = filepath.Clean(rootDir)
 	}
 
-	url, woke, err := ensureKernelAwake(rootDir)
-	if err != nil {
-		out, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error(), "rootDir": rootDir})
-		fmt.Fprintln(os.Stderr, string(out))
-		return 1
-	}
-	if opts.standaloneURL != "" {
-		url = opts.standaloneURL
-	}
 	if opts.wakeOnly {
+		url, woke, wakeErr := ensureKernelAwake(rootDir)
+		if wakeErr != nil {
+			out, _ := json.Marshal(map[string]any{"ok": false, "error": wakeErr.Error(), "rootDir": rootDir})
+			fmt.Fprintln(os.Stderr, string(out))
+			return 1
+		}
+		if opts.standaloneURL != "" {
+			url = opts.standaloneURL
+		}
 		out, _ := json.Marshal(map[string]any{
 			"ok":         true,
 			"wokeDaemon": woke,
@@ -336,19 +293,11 @@ func runStandaloneLaunch(opts standaloneOpts) int {
 		fmt.Println(string(out))
 		return 0
 	}
-	engine, openErr := openFramelessWindow(rootDir, url)
-	if openErr != nil {
-		fmt.Fprintf(os.Stderr, "open window failed: %v\n", openErr)
+
+	if err := runWailsWindow(rootDir, opts.standaloneURL, opts.route); err != nil {
+		fmt.Fprintf(os.Stderr, "desktop window failed: %v\n", err)
 		return 1
 	}
-	out, _ := json.Marshal(map[string]any{
-		"ok":         true,
-		"wokeDaemon": woke,
-		"engine":     engine,
-		"url":        url,
-		"rootDir":    rootDir,
-	})
-	fmt.Println(string(out))
 	return 0
 }
 
@@ -364,28 +313,36 @@ func main() {
 		launcherPath, _ := writePortableDesktopLauncher(rootDir, selfExe)
 
 		mux.HandleFunc("GET /official.desktop-shell/api/status", func(w http.ResponseWriter, _ *http.Request) {
-			engine, bin := detectAppModeBrowser()
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"ok":           true,
-				"engine":       engine,
-				"engineBinary": bin,
+				"engine":       "Wails v2 原生无边框窗口",
+				"engineBinary": selfExe,
+				"frameless":    true,
+				"trayIncluded": false,
 				"rootDir":      rootDir,
 				"launcherPath": launcherPath,
 				"workbenchUrl": resolveLocalWorkbenchURL(rootDir),
 			})
 		})
 
-		mux.HandleFunc("POST /official.desktop-shell/api/launch", func(w http.ResponseWriter, _ *http.Request) {
-			url := resolveLocalWorkbenchURL(rootDir)
-			engine, err := openFramelessWindow(rootDir, url)
+		mux.HandleFunc("POST /official.desktop-shell/api/launch", func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Route string `json:"route"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			err := spawnNativeDesktopWindow(selfExe, rootDir, body.Route)
 			w.Header().Set("Content-Type", "application/json")
 			if err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
 				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "engine": engine, "url": url})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":     true,
+				"engine": "Wails v2 原生无边框窗口",
+				"url":    resolveLocalWorkbenchURL(rootDir),
+			})
 		})
 
 		mux.HandleFunc("POST /official.desktop-shell/api/create-launcher", func(w http.ResponseWriter, _ *http.Request) {
