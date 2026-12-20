@@ -126,25 +126,32 @@ jobs:
           ref: c40f338da412fe7d6631a8dc3f08c789496a5cd5
           path: Vantaloom-ui
           persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
       - uses: actions/download-artifact@v4
         with:
           pattern: bin-*
           path: ${{ runner.temp }}/plugin/bin
           merge-multiple: false
-      - name: Flatten platform binaries into release.py layout
+      - name: Flatten platform binaries into release.py layout and build vtlx-pack
         run: |
           set -euo pipefail
           for d in "$RUNNER_TEMP/plugin/bin"/bin-*; do
             plat="${d##*/bin-}"
-            mkdir -p "$RUNNER_TEMP/plugin/$plat/bin"
+            mkdir -p "$RUNNER_TEMP/plugin/$plat/bin/$plat"
             cp plugin.json "$RUNNER_TEMP/plugin/$plat/plugin.json"
+            if [ -f LICENSE ]; then
+              cp LICENSE "$RUNNER_TEMP/plugin/$plat/LICENSE"
+            fi
             if [ -d web ]; then
               cp -R web "$RUNNER_TEMP/plugin/$plat/web"
             fi
-            mv "$d"/* "$RUNNER_TEMP/plugin/$plat/bin/"
+            mv "$d"/* "$RUNNER_TEMP/plugin/$plat/bin/$plat/"
           done
           rm -rf "$RUNNER_TEMP/plugin/bin"
-          ls -la "$RUNNER_TEMP/plugin"/*/bin
+          (cd ../../Vantaloom-ui/sdk/go/tools/vtlx-pack && GOWORK=off CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/plugin/pack" .)
+          ls -la "$RUNNER_TEMP/plugin"/*/bin/*
       - name: Sign and verify each platform
         env:
           VTLX_SIGNING_PRIVATE_KEY: ${{ secrets.VTLX_SIGNING_PRIVATE_KEY }}
