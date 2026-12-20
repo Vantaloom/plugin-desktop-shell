@@ -97,6 +97,7 @@ jobs:
           CGO_ENABLED: ${{ matrix.cgo }}
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          CGO_LDFLAGS: ${{ matrix.goos == 'darwin' && '-framework UniformTypeIdentifiers' || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/bin/${{ matrix.platform }}"
           go build -tags "${{ matrix.tags }}" -ldflags "${{ matrix.ldflags }}" \

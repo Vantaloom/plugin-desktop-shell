@@ -19,7 +19,7 @@ func themeFile() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "Vantaloom", "desktop-theme")
+	return filepath.Join(dir, "Vantaloom-v3", "desktop-theme")
 }
 
 func savedTheme() string {
