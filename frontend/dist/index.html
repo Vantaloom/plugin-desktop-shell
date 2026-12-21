@@ -221,7 +221,7 @@
       }
 
       window.addEventListener("message", (e) => {
-        if (!e.origin.startsWith("http://127.0.0.1:") && !e.origin.startsWith("http://localhost:")) return;
+        if (!targetURL || e.source !== $("appframe").contentWindow || e.origin !== new URL(targetURL).origin) return;
         const type = e.data && e.data.type;
         if (type === "vtl:drag" && typeof window.WailsInvoke === "function") {
           window.WailsInvoke("drag");
