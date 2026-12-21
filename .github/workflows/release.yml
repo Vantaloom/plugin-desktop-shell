@@ -104,6 +104,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+      - name: Embed the desktop icon in Windows builds
+        if: matrix.goos == 'windows'
+        run: go generate .
       - name: Run unit tests
         if: matrix.platform == 'windows-amd64'
         run: go test -v ./...

@@ -1,4 +1,5 @@
 /dist/
 *.vtlx
 *.exe
+/appicon_windows_*.syso
 

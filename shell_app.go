@@ -19,11 +19,16 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 //go:embed all:frontend/dist
 var assetsFS embed.FS
+
+//go:generate go run ./build/windowsicon
+//go:embed build/appicon.png
+var appIcon []byte
 
 // DesktopApp is the Wails-bound desktop shell controller (no system tray; tray is owned by official.system-tray).
 type DesktopApp struct {
@@ -268,6 +273,7 @@ func runWailsWindow(rootDir, explicitURL, rawRoute string) error {
 		MinWidth:           480,
 		MinHeight:          600,
 		Frameless:          true,
+		Linux:              &linux.Options{Icon: appIcon},
 		AssetServer:        &assetserver.Options{Assets: assets},
 		BackgroundColour:   backgroundFor(savedTheme()),
 		OnStartup:          app.startup,
