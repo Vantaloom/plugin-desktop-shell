@@ -129,8 +129,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/bin/darwin-arm64"
           go build -tags "desktop,production" -ldflags "-s -w" -o "$RUNNER_TEMP/bin/darwin-arm64/plugin" .
-          lipo -verify_arch arm64 "$RUNNER_TEMP/bin/darwin-arm64/plugin"
-          lipo -verify_arch x86_64 "$RUNNER_TEMP/bin/darwin-amd64/plugin"
+          lipo "$RUNNER_TEMP/bin/darwin-arm64/plugin" -verify_arch arm64
+          lipo "$RUNNER_TEMP/bin/darwin-amd64/plugin" -verify_arch x86_64
       - uses: actions/upload-artifact@v4
         if: matrix.goos == 'darwin'
         with:
