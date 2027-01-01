@@ -173,24 +173,14 @@ jobs:
           pattern: bin-*
           path: ${{ runner.temp }}/plugin/bin
           merge-multiple: false
-      - name: Flatten platform binaries into release.py layout and build vtlx-pack
+      - name: Arrange native binaries for the SDK packer
         run: |
           set -euo pipefail
           for d in "$RUNNER_TEMP/plugin/bin"/bin-*; do
             plat="${d##*/bin-}"
-            mkdir -p "$RUNNER_TEMP/plugin/$plat/bin/$plat"
-            cp plugin.json "$RUNNER_TEMP/plugin/$plat/plugin.json"
-            if [ -f LICENSE ]; then
-              cp LICENSE "$RUNNER_TEMP/plugin/$plat/LICENSE"
-            fi
-            if [ -d web ]; then
-              cp -R web "$RUNNER_TEMP/plugin/$plat/web"
-            fi
-            mv "$d"/* "$RUNNER_TEMP/plugin/$plat/bin/$plat/"
+            mkdir -p "$RUNNER_TEMP/plugin/programs/$plat"
+            mv "$d"/* "$RUNNER_TEMP/plugin/programs/$plat/"
           done
-          rm -rf "$RUNNER_TEMP/plugin/bin"
-          (cd ../../Vantaloom-ui/tools/vtlx-pack && GOWORK=off CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/plugin/pack" .)
-          ls -la "$RUNNER_TEMP/plugin"/*/bin/*
       - name: Sign and verify each platform
         env:
           VTLX_SIGNING_PRIVATE_KEY: ${{ secrets.VTLX_SIGNING_PRIVATE_KEY }}

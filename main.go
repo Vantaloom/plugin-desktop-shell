@@ -7,12 +7,13 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"vantaloom.dev/sdk/go/plugin"
+	"vantaloom.dev/sdk/go/proc"
 )
 
 func resolvePortableRootFromPath(start string) string {
@@ -129,12 +131,18 @@ func ensureKernelAwake(rootDir string) (url string, woke bool, err error) {
 	if _, statErr := os.Stat(kernelExe); statErr != nil {
 		return url, false, fmt.Errorf("未在 %s 找到便携内核可执行文件", kernelExe)
 	}
-	cmd := exec.Command(kernelExe, "start", "--silent")
-	cmd.Dir = rootDir
-	cmd.Env = cleanEnvForChild()
-	if out, runErr := cmd.CombinedOutput(); runErr != nil {
+	var output bytes.Buffer
+	// The start command launches a detached daemon that outlives this window.
+	cmd, runErr := proc.Start(context.Background(), proc.Spec{
+		Path: kernelExe, Args: []string{"start", "--silent"}, Dir: rootDir, Env: cleanEnvForChild(),
+		Stdout: &output, Stderr: &output, AllowBreakaway: true,
+	})
+	if runErr == nil {
+		runErr = cmd.Wait()
+	}
+	if runErr != nil {
 		if !probeKernelHealthy(resolveLocalWorkbenchURL(rootDir)) {
-			return url, false, fmt.Errorf("反向唤醒内核失败: %v (%s)", runErr, strings.TrimSpace(string(out)))
+			return url, false, fmt.Errorf("反向唤醒内核失败: %v (%s)", runErr, strings.TrimSpace(output.String()))
 		}
 	}
 
@@ -172,14 +180,10 @@ func spawnNativeDesktopWindow(selfExe, rootDir, route string) error {
 		}
 		args = append(args, "--route", validated)
 	}
-	cmd := exec.Command(selfExe, args...)
-	cmd.Dir = filepath.Dir(selfExe)
-	cmd.Env = cleanEnvForChild()
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
+	_, err := proc.StartDetached(proc.Spec{
+		Path: selfExe, Args: args, Dir: filepath.Dir(selfExe), Env: cleanEnvForChild(), ShowWindow: true,
+	})
+	return err
 }
 
 func writePortableDesktopLauncher(rootDir, selfExe string) (string, error) {
