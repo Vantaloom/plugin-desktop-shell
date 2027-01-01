@@ -1,7 +1,15 @@
 {
   "id": "official.desktop-shell",
   "name": "独立桌面窗口壳",
-  "version": "2.0.2",
+  "version": "2.0.3",
+  "api": "1.5",
+  "translations": {
+    "en": {
+      "name": "Desktop shell",
+      "summary": "Native Vantaloom windows with Wails v2",
+      "description": "Provides frameless desktop windows, theme-aware startup, native resizing, multiple windows and automatic kernel startup. The system tray is a separate plugin."
+    }
+  },
   "publisher": "Vantaloom",
   "official": true,
   "defaultEnabled": true,

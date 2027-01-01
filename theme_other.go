@@ -4,10 +4,11 @@ package main
 
 import (
 	"context"
-	"os/exec"
 	"runtime"
 	"strings"
 	"time"
+
+	"vantaloom.dev/sdk/go/proc"
 )
 
 // systemPrefersLight：macOS 读 AppleInterfaceStyle（暗色模式时为 "Dark"，亮色时
@@ -18,10 +19,13 @@ func systemPrefersLight() bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "defaults", "read", "-g", "AppleInterfaceStyle").Output()
-	if err != nil {
+	var out strings.Builder
+	cmd, err := proc.Start(ctx, proc.Spec{
+		Path: "defaults", Args: []string{"read", "-g", "AppleInterfaceStyle"}, Stdout: &out,
+	})
+	if err != nil || cmd.Wait() != nil {
 		// 键不存在 = 亮色；超时 / 命令缺失也落到这里——宁可亮也不要卡住启动。
 		return ctx.Err() == nil
 	}
-	return !strings.Contains(strings.ToLower(string(out)), "dark")
+	return !strings.Contains(strings.ToLower(out.String()), "dark")
 }

@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 )
 
@@ -58,17 +56,9 @@ func spawnSubWindow(rootDir, route string) error {
 	if err != nil {
 		return fmt.Errorf("定位可执行文件失败: %v", err)
 	}
-	args := []string{"--open-window", "--route", validated}
-	if strings.TrimSpace(rootDir) != "" {
-		args = append(args, "--root", rootDir)
-	}
-	cmd := exec.Command(exe, args...)
-	cmd.Dir = filepath.Dir(exe)
-	cmd.Env = cleanEnvForChild()
-	if err := cmd.Start(); err != nil {
+	if err := spawnNativeDesktopWindow(exe, rootDir, validated); err != nil {
 		return fmt.Errorf("启动新窗口进程失败: %v", err)
 	}
-	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

@@ -12,8 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"runtime"
 	"strings"
 
 	"github.com/wailsapp/wails/v2"
@@ -21,6 +19,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"vantaloom.dev/sdk/go/proc"
 )
 
 //go:embed all:frontend/dist
@@ -93,17 +92,9 @@ func (a *DesktopApp) OpenInBrowser(rawURL string) {
 	if u == "" {
 		u = resolveLocalWorkbenchURL(a.rootDir)
 	}
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
-	case "darwin":
-		cmd = exec.Command("open", u)
-	default:
-		cmd = exec.Command("xdg-open", u)
+	if err := proc.Open(u); err != nil && a.ctx != nil {
+		wruntime.LogError(a.ctx, "desktop: cannot open browser")
 	}
-	cmd.Env = cleanEnvForChild()
-	_ = cmd.Start()
 }
 
 // startCtl starts the per-window loopback control server used by the embedded workbench titlebar.
@@ -257,6 +248,7 @@ func runWailsWindow(rootDir, explicitURL, rawRoute string) error {
 	}
 
 	app := newDesktopApp(rootDir, explicitURL, route)
+	recovery := newRendererRecovery(rootDir)
 
 	var single *options.SingleInstanceLock
 	if route == "" {
@@ -267,16 +259,21 @@ func runWailsWindow(rootDir, explicitURL, rawRoute string) error {
 	}
 
 	return wails.Run(&options.App{
-		Title:              title,
-		Width:              width,
-		Height:             height,
-		MinWidth:           480,
-		MinHeight:          600,
-		Frameless:          true,
-		Linux:              &linux.Options{Icon: appIcon},
-		AssetServer:        &assetserver.Options{Assets: assets},
-		BackgroundColour:   backgroundFor(savedTheme()),
-		OnStartup:          app.startup,
+		Title:            title,
+		Width:            width,
+		Height:           height,
+		MinWidth:         480,
+		MinHeight:        600,
+		Frameless:        true,
+		Linux:            &linux.Options{Icon: appIcon},
+		AssetServer:      &assetserver.Options{Assets: assets},
+		BackgroundColour: backgroundFor(savedTheme()),
+		Logger:           recovery,
+		OnStartup: func(ctx context.Context) {
+			app.startup(ctx)
+			recovery.start(ctx, func() { wruntime.WindowReloadApp(ctx) })
+		},
+		OnShutdown:         func(context.Context) { recovery.stop() },
 		SingleInstanceLock: single,
 		Bind:               []interface{}{app},
 	})
